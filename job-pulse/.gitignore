@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Local SQLite database & exports
+*.db
+*.sqlite
+*.sqlite3
+exports/
+
+# React / Vite
+web/node_modules/
+web/dist/
+web/.env*
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/

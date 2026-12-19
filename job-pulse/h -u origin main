@@ -1,0 +1,411 @@
+[1mdiff --git a/.env.example b/.env.example[m
+[1mnew file mode 100644[m
+[1mindex 0000000..3407dc2[m
+[1m--- /dev/null[m
+[1m+++ b/.env.example[m
+[36m@@ -0,0 +1,10 @@[m
+[32m+[m[32m# Set GROQ_API_KEY in your shell or a local ignored .env file.[m
+[32m+[m[32mGROQ_API_KEY=replace_with_your_groq_api_key[m
+[32m+[m[32mLLM_BASE_URL=https://api.groq.com/openai/v1[m
+[32m+[m[32mLLM_MODEL=llama-3.3-70b-versatile[m
+[32m+[m[32mLLM_PROMPT_VERSION=v1[m
+[32m+[m
+[32m+[m[32m# Generate a long random secret, and set these locally to seed your admin account.[m
+[32m+[m[32mJWT_SECRET_KEY=alphacorematrixquantumsync[m
+[32m+[m[32mADMIN_EMAIL=admin@example.com[m
+[32m+[m[32mADMIN_PASSWORD=admin@123@123[m
+[1mdiff --git a/.gitignore b/.gitignore[m
+[1mnew file mode 100644[m
+[1mindex 0000000..14ee4b7[m
+[1m--- /dev/null[m
+[1m+++ b/.gitignore[m
+[36m@@ -0,0 +1,27 @@[m
+[32m+[m[32m# Python[m
+[32m+[m[32m__pycache__/[m
+[32m+[m[32m*.py[cod][m
+[32m+[m[32m.venv/[m
+[32m+[m[32mvenv/[m
+[32m+[m[32m*.egg-info/[m
+[32m+[m
+[32m+[m[32m# Environment & secrets[m
+[32m+[m[32m.env[m
+[32m+[m[32m.env.*[m
+[32m+[m[32m!.env.example[m
+[32m+[m
+[32m+[m[32m# Local SQLite database & exports[m
+[32m+[m[32m*.db[m
+[32m+[m[32m*.sqlite[m
+[32m+[m[32m*.sqlite3[m
+[32m+[m[32mexports/[m
+[32m+[m
+[32m+[m[32m# React / Vite[m
+[32m+[m[32mweb/node_modules/[m
+[32m+[m[32mweb/dist/[m
+[32m+[m[32mweb/.env*[m
+[32m+[m
+[32m+[m[32m# OS / editors[m
+[32m+[m[32m.DS_Store[m
+[32m+[m[32m.vscode/[m
+[32m+[m[32m.idea/[m
+[1mdiff --git a/app/__init__.py b/app/__init__.py[m
+[1mnew file mode 100644[m
+[1mindex 0000000..9ac177d[m
+[1m--- /dev/null[m
+[1m+++ b/app/__init__.py[m
+[36m@@ -0,0 +1 @@[m
+[32m+[m[32m"""Job Pulse Pipeline application package."""[m
+[1mdiff --git a/app/config.py b/app/config.py[m
+[1mnew file mode 100644[m
+[1mindex 0000000..b6f290a[m
+[1m--- /dev/null[m
+[1m+++ b/app/config.py[m
+[36m@@ -0,0 +1,16 @@[m
+[32m+[m[32m"""Environment-based configuration for hosted LLM extraction."""[m
+[32m+[m
+[32m+[m[32mimport os[m
+[32m+[m
+[32m+[m[32mfrom dotenv import load_dotenv[m
+[32m+[m
+[32m+[m[32mload_dotenv(override=True)[m
+[32m+[m
+[32m+[m[32mLLM_BASE_URL = os.getenv([m
+[32m+[m[32m    "LLM_BASE_URL",[m
+[32m+[m[32m    "https://api.groq.com/openai/v1",[m
+[32m+[m[32m).rstrip("/")[m
+[32m+[m[32m# Accept Groq's conventional variable and the generic name for other compatible APIs.[m
+[32m+[m[32mLLM_API_KEY = os.getenv("GROQ_API_KEY") or os.getenv("LLM_API_KEY", "")[m
+[32m+[m[32mLLM_MODEL = os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")[m
+[32m+[m[32mPROMPT_VERSION = os.getenv("LLM_PROMPT_VERSION", "v1")[m
+[1mdiff --git a/app/database.py b/app/database.py[m
+[1mnew file mode 100644[m
+[1mindex 0000000..199e23f[m
+[1m--- /dev/null[m
+[1m+++ b/app/database.py[m
+[36m@@ -0,0 +1,79 @@[m
+[32m+[m[32m# app/database.py[m
+[32m+[m[32mfrom sqlalchemy import create_engine, inspect, text[m
+[32m+[m[32mfrom sqlalchemy.orm import declarative_base, sessionmaker[m
+[32m+[m
+[32m+[m[32mDATABASE_URL = "sqlite:///./jobs_pipeline.db"[m
+[32m+[m
+[32m+[m[32mengine = create_engine([m
+[32m+[m[32m    DATABASE_URL,[m
+[32m+[m[32m    connect_args={"check_same_thread": False},[m
+[32m+[m[32m)[m
+[32m+[m[32mSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)[m
+[32m+[m[32mBase = declarative_base()[m
+[32m+[m
+[32m+[m[32mdef get_db():[m
+[32m+[m[32m    db = SessionLocal()[m
+[32m+[m[32m    try:[m
+[32m+[m[32m        yield db[m
+[32m+[m[32m    finally:[m
+[32m+[m[32m        db.close()[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef migrate_sqlite_schema() -> None:[m
+[32m+[m[32m    """Apply additive SQLite changes needed by multi-source ingestion."""[m
+[32m+[m[32m    if engine.dialect.name != "sqlite":[m
+[32m+[m[32m        return[m
+[32m+[m
+[32m+[m[32m    inspector = inspect(engine)[m
+[32m+[m[32m    if "clean_jobs" not in inspector.get_table_names():[m
+[32m+[m[32m        return[m
+[32m+[m
+[32m+[m[32m    existing_columns = {column["name"] for column in inspector.get_columns("clean_jobs")}[m
+[32m+[m[32m    with engine.begin() as connection:[m
+[32m+[m[32m        if "enrich_attempts" not in existing_columns:[m
+[32m+[m[32m            connection.execute([m
+[32m+[m[32m                text("ALTER TABLE clean_jobs ADD COLUMN enrich_attempts INTEGER NOT NULL DEFAULT 0")[m
+[32m+[m[32m            )[m
+[32m+[m[32m        if "last_enrich_error" not in existing_columns:[m
+[32m+[m[32m            connection.execute([m
+[32m+[m[32m                text("ALTER TABLE clean_jobs ADD COLUMN last_enrich_error VARCHAR(128)")[m
+[32m+[m[32m            )[m
+[32m+[m
+[32m+[m[32m        ai_columns = {[m
+[32m+[m[32m            "skills": "TEXT",[m
+[32m+[m[32m            "seniority": "VARCHAR(64)",[m
+[32m+[m[32m            "experience_required": "VARCHAR(128)",[m
+[32m+[m[32m            "work_mode": "VARCHAR(32)",[m
+[32m+[m[32m            "ai_model": "VARCHAR(64)",[m
+[32m+[m[32m            "ai_prompt_version": "VARCHAR(16)",[m
+[32m+[m[32m            "ai_enriched_at": "DATETIME",[m
+[32m+[m[32m        }[m
+[32m+[m[32m        for column_name, column_type in ai_columns.items():[m
+[32m+[m[32m            if column_name not in existing_columns:[m
+[32m+[m[32m                connection.execute([m
+[32m+[m[32m                    text(f"ALTER TABLE clean_jobs ADD COLUMN {column_name} {column_type}")[m
+[32m+[m[32m                )[m
+[32m+[m
+[32m+[m[32m        run_tables = inspect(connection).get_table_names()[m
+[32m+[m[32m        if "pipeline_runs" in run_tables:[m
+[32m+[m[32m            run_columns = {[m
+[32m+[m[32m                column["name"] for column in inspect(connection).get_columns("pipeline_runs")[m
+[32m+[m[32m            }[m
+[32m+[m[32m            for column_name, column_type in {[m
+[32m+[m[32m                "total_tokens": "INTEGER NOT NULL DEFAULT 0",[m
+[32m+[m[32m                "ai_model": "VARCHAR(64)",[m
+[32m+[m[32m                "ai_prompt_version": "VARCHAR(16)",[m
+[32m+[m[32m            }.items():[m
+[32m+[m[32m                if column_name not in run_columns:[m
+[32m+[m[32m                    connection.execute([m
+[32m+[m[32m                        text(f"ALTER TABLE pipeline_runs ADD COLUMN {column_name} {column_type}")[m
+[32m+[m[32m                    )[m
+[32m+[m
+[32m+[m[32m        # Existing records came exclusively from the LinkedIn connector before[m
+[32m+[m[32m        # source IDs were namespaced. Upgrade them in place, preserving details.[m
+[32m+[m[32m        connection.execute([m
+[32m+[m[32m            text([m
+[32m+[m[32m                "UPDATE clean_jobs SET job_id = 'linkedin:' || job_id "[m
+[32m+[m[32m                "WHERE source = 'linkedin' AND job_id NOT LIKE 'linkedin:%'"[m
+[32m+[m[32m            )[m
+[32m+[m[32m        )[m
+[1mdiff --git a/app/main.py b/app/main.py[m
+[1mnew file mode 100644[m
+[1mindex 0000000..6685ef9[m
+[1m--- /dev/null[m
+[1m+++ b/app/main.py[m
+[36m@@ -0,0 +1,701 @@[m
+[32m+[m[32m# app/main.py[m
+[32m+[m[32mfrom datetime import datetime, timedelta, timezone[m
+[32m+[m[32mimport asyncio[m
+[32m+[m[32mimport io[m
+[32m+[m[32mimport json[m
+[32m+[m[32mimport os[m
+[32m+[m[32mimport re[m
+[32m+[m[32mfrom collections import Counter[m
+[32m+[m[32mfrom xml.sax.saxutils import escape[m
+[32m+[m
+[32m+[m[32mfrom fastapi import Depends, FastAPI, HTTPException, Query, Response[m
+[32m+[m[32mfrom fastapi.middleware.cors import CORSMiddleware[m
+[32m+[m[32mfrom pydantic import BaseModel[m
+[32m+[m[32mfrom sqlalchemy import func, or_[m
+[32m+[m[32mfrom sqlalchemy.orm import Session[m
+[32m+[m[32mfrom reportlab.lib.pagesizes import letter[m
+[32m+[m[32mfrom reportlab.lib.styles import getSampleStyleSheet[m
+[32m+[m[32mfrom reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer[m
+[32m+[m
+[32m+[m[32mfrom app.database import Base, SessionLocal, engine, get_db, migrate_sqlite_schema[m
+[32m+[m[32mfrom app.models import CleanJob, PipelineRun, TailoredResume, User[m
+[32m+[m[32mfrom app.pipeline.extract import fetch_linkedin_jobs[m
+[32m+[m[32mfrom app.pipeline.load import save_raw_pages, upsert_clean_jobs[m
+[32m+[m[32mfrom app.pipeline.transform import parse_and_clean_jobs[m
+[32m+[m[32mfrom app.pipeline.sources import fetch_arbeitnow_jobs, fetch_remotive_jobs[m
+[32m+[m[32mfrom app.schemas import ([m
+[32m+[m[32m    CleanJobListSchema,[m
+[32m+[m[32m    CleanJobSchema,[m
+[32m+[m[32m    EnrichmentRunResponse,[m
+[32m+[m[32m    PipelineRunResponse,[m
+[32m+[m[32m)[m
+[32m+[m
+[32m+[m[32mfrom app.pipeline.enrich import enrich_descriptions[m
+[32m+[m[32mfrom app.pipeline.load import get_unenriched_job_ids, update_job_descriptions[m
+[32m+[m[32mfrom app.config import LLM_MODEL, PROMPT_VERSION[m
+[32m+[m[32mfrom app.pipeline.ai_extract import ([m
+[32m+[m[32m    extract_metadata_with_ai,[m
+[32m+[m[32m    tailor_resume_locally,[m
+[32m+[m[32m    tailor_resume_with_ai,[m
+[32m+[m[32m)[m
+[32m+[m[32mfrom app.security import create_access_token, get_current_user, hash_password, require_admin, verify_password[m
+[32m+[m[32mfrom app.schemas import CredentialsSchema, ResumeTextSchema, TailoredResumeSchema, TokenSchema, UserSchema[m
+[32m+[m
+[32m+[m[32mBase.metadata.create_all(bind=engine)[m
+[32m+[m[32mmigrate_sqlite_schema()[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef seed_admin_account() -> None:[m
+[32m+[m[32m    email = os.getenv("ADMIN_EMAIL", "").strip().lower()[m
+[32m+[m[32m    password = os.getenv("ADMIN_PASSWORD", "")[m
+[32m+[m[32m    if not email or not password:[m
+[32m+[m[32m        return[m
+[32m+[m[32m    db = SessionLocal()[m
+[32m+[m[32m    try:[m
+[32m+[m[32m        user = db.query(User).filter(func.lower(User.email) == email).first()[m
+[32m+[m[32m        if user is None:[m
+[32m+[m[32m            db.add(User(email=email, password_hash=hash_password(password), role="admin"))[m
+[32m+[m[32m        else:[m
+[32m+[m[32m            user.role = "admin"[m
+[32m+[m[32m            if not verify_password(password, user.password_hash):[m
+[32m+[m[32m                user.password_hash = hash_password(password)[m
+[32m+[m[32m        db.commit()[m
+[32m+[m[32m    finally:[m
+[32m+[m[32m        db.close()[m
+[32m+[m
+[32m+[m
+[32m+[m[32mseed_admin_account()[m
+[32m+[m
+[32m+[m[32mapp = FastAPI(title="Job Pulse Pipeline")[m
+[32m+[m[32mapp.add_middleware([m
+[32m+[m[32m    CORSMiddleware,[m
+[32m+[m[32m    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],[m
+[32m+[m[32m    allow_credentials=True,[m
+[32m+[m[32m    allow_methods=["*"],[m
+[32m+[m[32m    allow_headers=["*"],[m
+[32m+[m[32m)[m
+[32m+[m
+[32m+[m
+[32m+[m[32m@app.post("/auth/register", response_model=TokenSchema, status_code=201)[m
+[32m+[m[32mdef register(payload: CredentialsSchema, db: Session = Depends(get_db)):[m
+[32m+[m[32m    email = payload.email.strip().lower()[m
+[32m+[m[32m    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):[m
+[32m+[m[32m        raise HTTPException(status_code=422, detail="A valid email address is required")[m
+[32m+[m[32m    if len(payload.password) < 8:[m
+[32m+[m[32m        raise HTTPException(status_code=422, detail="Password must be at least 8 characters")[m
+[32m+[m[32m    if db.query(User).filter(func.lower(User.email) == email).first():[m
+[32m+[m[32m        raise HTTPException(status_code=409, detail="An account with this email already exists")[m
+[32m+[m[32m    user = User(email=email, password_hash=hash_password(payload.password), role="user")[m
+[32m+[m[32m    db.add(user)[m
+[32m+[m[32m    db.commit()[m
+[32m+[m[32m    db.refresh(user)[m
+[32m+[m[32m    return TokenSchema(access_token=create_access_token(user.id), user=UserSchema.model_validate(user))[m
+[32m+[m
+[32m+[m
+[32m+[m[32m@app.post("/auth/login", response_model=TokenSchema)[m
+[32m+[m[32mdef login(payload: CredentialsSchema, db: Session = Depends(get_db)):[m
+[32m+[m[32m    email = payload.email.strip().lower()[m
+[32m+[m[32m    user = db.query(User).filter(func.lower(User.email) == email).first()[m
+[32m+[m[32m    if user is None or not user.is_active or not verify_password(payload.password, user.password_hash):[m
+[32m+[m[32m        raise HTTPException(status_code=401, detail="Incorrect email or password")[m
+[32m+[m[32m    return TokenSchema(access_token=create_access_token(user.id), user=UserSchema.model_validate(user))[m
+[32m+[m
+[32m+[m
+[32m+[m[32m@app.get("/users/me", response_model=UserSchema)[m
+[32m+[m[32mdef read_current_user(user: User = Depends(get_current_user)):[m
+[32m+[m[32m    return user[m
+[32m+[m
+[32m+[m
+[32m+[m[32m@app.put("/users/me/resume", response_model=UserSchema)[m
+[32m+[m[32mdef update_base_resume([m
+[32m+[m[32m    payload: ResumeTextSchema,[m
+[32m+[m[32m    user: User = Depends(get_current_user),[m
+[32m+[m[32m    db: Session = Depends(get_db),[m
+[32m+[m[32m):[m
+[32m+[m[32m    if len(payload.resume_text) > 50_000:[m
+[32m+[m[32m        raise HTTPException(status_code=422, detail="Resume text must be 50,000 characters or fewer")[m
+[32m+[m[32m    user.resume_text = payload.resume_text.strip()[m
+[32m+[m[32m    db.commit()[m
+[32m+[m[32m    db.refresh(user)[m
+[32m+[m[32m    return user[m
+[32m+[m
+[32m+[m[32m@app.post("/pipelines/run", response_model=PipelineRunResponse)[m
+[32m+[m[32masync def run_pipeline([m
+[32m+[m[32m    keywords: str = "Data Engineer",[m
+[32m+[m[32m    location: str = "Bengaluru",[m
+[32m+[m[32m    days: int = Query(default=17, ge=1, le=30),[m
+[32m+[m[32m    max_pages: int = Query(default=3, ge=1, le=10),[m
+[32m+[m[32m    _: User = Depends(require_admin),[m
+[32m+[m[32m    db: Session = Depends(get_db),[m
+[32m+[m[32m):[m
+[32m+[m[32m    run = PipelineRun(source="linkedin", keywords=keywords[:255], status="running")[m
+[32m+[m[32m    db.add(run)[m
+[32m+[m[32m    db.commit()[m
+[32m+[m[32m    db.refresh(run)[m
+[32m+[m[32m    run_id = run.id[m
+[32m+[m[32m    try:[m
+[32m+[m[32m        raw_pages = await fetch_linkedin_jobs([m
+[32m+[m[32m            keywords=keywords,[m
+[32m+[m[32m            location=location,[m
+[32m+[m[32m            days=days,[m
+[32m+[m[32m            max_pages=max_pages,[m
+[32m+[m[32m        )[m
+[32m+[m[32m        raw_count = save_raw_pages(db, raw_pages)[m
+[32m+[m[32m        run.raw_records = raw_count[m
+[32m+[m
+[32m+[m[32m        cleaned_by_id = {}[m
+[32m+[m[32m        for page in raw_pages:[m
+[32m+[m[32m            for job in parse_and_clean_jobs(page["raw_html"], max_age_days=days):[m
+[32m+[m[32m                job.job_id = f"linkedin:{job.job_id.removeprefix('linkedin:')}"[m
+[32m+[m[32m                cleaned_by_id[job.job_id] = job[m
+[32m+[m
+[32m+[m[32m        upserted_count = upsert_clean_jobs(db, list(cleaned_by_id.values()))[m
+[32m+[m[32m        run.jobs_upserted = upserted_count[m
+[32m+[m[32m        run.status = "partial" if raw_count < max_pages else "success"[m
+[32m+[m[32m        if run.status == "partial":[m
+[32m+[m[32m            run.error_message = "Fewer result pages returned than requested; source may have throttled the request."[m
+[32m+[m[32m        run.finished_at = datetime.now(timezone.utc)[m
+[32m+[m[32m        db.commit()[m
+[32m+[m[32m        return PipelineRunResponse(raw_pages_saved=raw_count, jobs_upserted=upserted_count)[m
+[32m+[m[32m    except Exception as exc:[m
+[32m+[m[32m        db.rollback()[m
+[32m+[m[32m        run = db.get(PipelineRun, run_id)[m
+[32m+[m[32m        if run is not None:[m
+[32m+[m[32m            run.status = "failed"[m
+[32m+[m[32m            run.error_message = f"{type(exc).__name__}: {exc}"[:500][m
+[32m+[m[32m            run.finished_at = datetime.now(timezone.utc)[m
+[32m+[m[32m            db.commit()[m
+[32m+[m[32m        raise HTTPException(status_code=502, detail="LinkedIn ingestion run failed") from exc[m
+[32m+[m
+[32m+[m
+[32m+[m[32m@app.post("/pipelines/run-all")[m
+[32m+[m[32masync def run_all_sources([m
+[32m+[m[32m    keywords: str = "Data Engineer",[m
+[32m+[m[32m    location: str = "Bengaluru",[m
+[32m+[m[32m    days: int = Query(default=17, ge=1, le=30),[m
+[32m+[m[32m    max_pages: int = Query(default=2, ge=1, le=5),[m
+[32m+[m[32m    _: User = Depends(require_admin),[m
+[32m+[m[32m    db: Session = Depends(get_db),[m
+[32m+[m[32m):[m
+[32m+[m[32m    """Ingest LinkedIn, Remotive, and Arbeitnow with one auditable run per source."""[m
+[32m+[m[32m    summary: list[dict[str, object]] = [][m
+[32m+[m
+[32m+[m[32m    for source_name in ("linkedin", "remotive", "arbeitnow"):[m
+[32m+[m[32m        run = PipelineRun(source=source_name, keywords=keywords[:255], status="running")[m
+[32m+[m[32m        db.add(run)[m
+[32m+[m[32m        db.commit()[m
+[32m+[m[32m        db.refresh(run)[m
+[32m+[m[32m        run_id = run.id[m
+[32m+[m
+[32m+[m[32m        try:[m
+[32m+[m[32m            if source_name == "linkedin":[m
+[32m+[m[32m                raw_pages = await fetch_linkedin_jobs([m
+[32m+[m[32m                    keywords=keywords,[m
+[32m+[m[32m                    location=location,[m
+[32m+[m[32m                    days=days,[m
+[32m+[m[32m                    max_pages=max_pages,[m
+[32m+[m[32m                )[m
+[32m+[m[32m                raw_count = save_raw_pages(db, raw_pages)[m
+[32m+[m[32m                run.raw_records = raw_count[m
+[32m+[m[32m                by_id = {}[m
+[32m+[m[32m                for page in raw_pages:[m
+[32m+[m[32m                    for job in parse_and_clean_jobs(page["raw_html"], max_age_days=days):[m
+[32m+[m[32m                        job.job_id = f"linkedin:{job.job_id.removeprefix('linkedin:')}"[m
+[32m+[m[32m                        by_id[job.job_id] = job[m
+[32m+[m[32m                upserted = upsert_clean_jobs(db, list(by_id.values()))[m
+[32m+[m[32m                run.status = "partial" if raw_count < max_pages else "success"[m
+[32m+[m[32m                if run.status == "partial":[m
+[32m+[m[32m                    run.error_message = "Fewer result pages returned than requested; source may have throttled the request."[m
+[32m+[m[32m            else:[m
+[32m+[m[32m                fetcher = fetch_remotive_jobs if source_name == "remotive" else fetch_arbeitnow_jobs[m
+[32m+[m[32m                items = await fetcher(keywords, days)[m
+[32m+[m[32m                run.raw_records = len(items)[m
+[32m+[m[32m                upserted = upsert_clean_jobs(db, items)[m
+[32m+[m[32m                run.status = "success"[m
+[32m+[m
+[32m+[m[32m            run.jobs_upserted = upserted[m
+[32m+[m[32m        except Exception as exc:[m
+[32m+[m[32m            db.rollback()[m
+[32m+[m[32m            run = db.get(PipelineRun, run_id)[m
+[32m+[m[32m            if run is None:[m
+[32m+[m[32m                raise[m
+[32m+[m[32m            run.status = "failed"[m
+[32m+[m[32m            run.error_message = f"{type(exc).__name__}: {exc}"[:500][m
+[32m+[m[32m            run.jobs_upserted = 0[m
+[32m+[m
+[32m+[m[32m        run.finished_at = datetime.now(timezone.utc)[m
+[32m+[m[32m        db.commit()[m
+[32m+[m[32m        summary.append([m
+[32m+[m[32m            {[m
+[32m+[m[32m                "source": source_name,[m
+[32m+[m[32m                "status": run.status,[m
+[32m+[m[32m                "raw_records": run.raw_records,[m
+[32m+[m[32m                "jobs_upserted": run.jobs_upserted,[m
+[32m+[m[32m                "error_message": run.error_message,[m
+[32m+[m[32m            }[m
+[32m+[m[32m        )[m
+[32m+[m
+[32m+[m[32m    return {"runs": summary}[m
+[32m+[m
+[32m+[m[32m@app.get("/jobs", response_model=list[CleanJobListSchema])[m
+[32m+[m[32mdef list_jobs([m
+[32m+[m[32m  
